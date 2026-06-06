@@ -277,12 +277,21 @@ def select_onnxruntime_deps(cmake_dir):
         options = ["shared", "static"]
         if arch == "x86_64":
             options.append("GPU (CUDA 12, cuDNN 9)")
+            options.append("WebGPU")
         elif arch == "aarch64":
             options.append("GPU (multiple CUDA versions)")
 
         lib_type = select_menu("Select library type:", options)
 
-        if "GPU" in lib_type:
+        if lib_type == "WebGPU":
+            deps = parse_url_and_hash(
+                cmake_dir / "onnxruntime-linux-x86_64.cmake"
+            )
+            deps.extend(
+                parse_url_and_hash(cmake_dir / "onnxruntime-webgpu.cmake")
+            )
+            return deps
+        elif "GPU" in lib_type:
             path = cmake_dir / f"onnxruntime-linux-{arch}-gpu.cmake"
             gpu_deps = parse_url_and_hash(path)
             if not gpu_deps and arch == "aarch64":
@@ -300,10 +309,20 @@ def select_onnxruntime_deps(cmake_dir):
             "Select architecture:",
             ["arm64", "x86_64", "universal"],
         )
-        lib_type = select_menu(
-            "Select library type:",
-            ["shared", "static"],
-        )
+        lib_options = ["shared", "static"]
+        if arch == "arm64":
+            lib_options.append("WebGPU")
+        lib_type = select_menu("Select library type:", lib_options)
+
+        if lib_type == "WebGPU":
+            deps = parse_url_and_hash(cmake_dir / "onnxruntime-osx-arm64.cmake")
+            deps.extend(
+                parse_url_and_hash(
+                    cmake_dir / "onnxruntime-webgpu.cmake"
+                )
+            )
+            return deps
+
         suffix = "-static" if lib_type == "static" else ""
         path = cmake_dir / f"onnxruntime-osx-{arch}{suffix}.cmake"
         return parse_url_and_hash(path)
@@ -317,7 +336,15 @@ def select_onnxruntime_deps(cmake_dir):
         arch_key = arch_map[arch]
 
         if arch_key == "x64":
-            lib_options = ["shared", "static", "GPU", "DirectML"]
+            lib_options = [
+                "shared",
+                "static",
+                "GPU",
+                "DirectML",
+                "WebGPU",
+            ]
+        elif arch_key == "arm64":
+            lib_options = ["shared", "static", "WebGPU"]
         else:
             lib_options = ["shared", "static"]
 
@@ -351,7 +378,12 @@ def select_onnxruntime_deps(cmake_dir):
 
         url, sha256 = parse_windows_onnxruntime(path, crt_key, build_type)
         if url and sha256:
-            return [("onnxruntime", url, "", sha256)]
+            deps = [("onnxruntime", url, "", sha256)]
+            if lib_type == "WebGPU":
+                deps.extend(
+                    parse_url_and_hash(cmake_dir / "onnxruntime-webgpu.cmake")
+                )
+            return deps
         return []
 
     return []

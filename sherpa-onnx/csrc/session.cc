@@ -16,6 +16,7 @@
 #include "sherpa-onnx/csrc/macros.h"
 #include "sherpa-onnx/csrc/provider.h"
 #include "sherpa-onnx/csrc/text-utils.h"
+#include "sherpa-onnx/csrc/webgpu-provider.h"
 #if defined(__APPLE__) && (ORT_API_VERSION >= 15) && \
     !defined(SHERPA_ONNX_DISABLE_COREML)
 #include "coreml_provider_factory.h"  // NOLINT
@@ -449,6 +450,25 @@ Ort::SessionOptions GetSessionOptionsImpl(
       SHERPA_ONNX_LOGE(
           "SpacemiT Execution Provider is for SpacemiT AI-CPUs only. Fallback "
           "to cpu!");
+#endif
+      break;
+    }
+    case Provider::kWebGPU: {
+#if defined(SHERPA_ONNX_ENABLE_WEBGPU) && SHERPA_ONNX_ENABLE_WEBGPU == 1 && \
+    ORT_API_VERSION >= 24
+      if (RegisterWebGpuExecutionProvider()) {
+        sess_opts.SetEpSelectionPolicy(
+            OrtExecutionProviderDevicePolicy_PREFER_GPU);
+      } else {
+        SHERPA_ONNX_LOGE(
+            "WebGPU provider registration failed. Fallback to cpu!");
+      }
+#else
+      SHERPA_ONNX_LOGE(
+          "Please compile with -DSHERPA_ONNX_ENABLE_WEBGPU=ON and "
+          "onnxruntime>=1.24.4 to use WebGPU. Available providers: %s. "
+          "Fallback to cpu!",
+          os.str().c_str());
 #endif
       break;
     }

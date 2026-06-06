@@ -232,3 +232,7 @@ else()
 
   download_onnxruntime()
 endif()
+
+if(SHERPA_ONNX_ENABLE_WEBGPU)
+  include(onnxruntime-webgpu)
+endif()

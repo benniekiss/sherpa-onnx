@@ -13,6 +13,22 @@
 
 namespace sherpa_onnx {
 
+namespace {
+
+const char *ExpectedDeathMessage(const char *message) {
+#if defined(_WIN32)
+  // GoogleTest's Windows death-test implementation does not capture the
+  // diagnostic written by SHERPA_ONNX_LOGE before _Exit(). An empty regular
+  // expression still verifies that the statement terminates the process.
+  (void)message;
+  return "";
+#else
+  return message;
+#endif
+}
+
+}  // namespace
+
 TEST(Lfr, PadsFirstAndLastFrames) {
   std::vector<float> input(13);
   std::iota(input.begin(), input.end(), 0.0f);
@@ -104,28 +120,31 @@ TEST(Lfr, RejectsInvalidArgumentsAtRuntime) {
   EXPECT_DEATH_IF_SUPPORTED(
       ApplyLfr({1.0f}, /*input_dim=*/0, /*window_size=*/7,
                /*window_shift=*/6),
-      "ApplyLfr: input_dim must be positive");
+      ExpectedDeathMessage("ApplyLfr: input_dim must be positive"));
   EXPECT_DEATH_IF_SUPPORTED(
       ApplyLfr({1.0f}, /*input_dim=*/1, /*window_size=*/0,
                /*window_shift=*/6),
-      "ApplyLfr: window_size must be positive");
+      ExpectedDeathMessage("ApplyLfr: window_size must be positive"));
   EXPECT_DEATH_IF_SUPPORTED(
       ApplyLfr({1.0f}, /*input_dim=*/1, /*window_size=*/7,
                /*window_shift=*/0),
-      "ApplyLfr: window_shift must be positive");
+      ExpectedDeathMessage("ApplyLfr: window_shift must be positive"));
   EXPECT_DEATH_IF_SUPPORTED(
       ApplyLfr({1.0f, 2.0f, 3.0f}, /*input_dim=*/2, /*window_size=*/7,
                /*window_shift=*/6),
-      "ApplyLfr: input size .* is not divisible by input_dim 2");
+      ExpectedDeathMessage(
+          "ApplyLfr: input size .* is not divisible by input_dim 2"));
   EXPECT_DEATH_IF_SUPPORTED(
       ApplyLfrForFixedShape({1.0f}, /*input_dim=*/1, /*window_size=*/7,
                             /*window_shift=*/6, /*output_frames=*/0),
-      "ApplyLfrForFixedShape: output_frames must be positive");
+      ExpectedDeathMessage(
+          "ApplyLfrForFixedShape: output_frames must be positive"));
   EXPECT_DEATH_IF_SUPPORTED(
       ApplyLfr({1.0f, 2.0f}, /*input_dim=*/2,
                /*window_size=*/std::numeric_limits<int32_t>::max(),
                /*window_shift=*/1),
-      "ApplyLfr: output dimension .* exceeds int32 capacity");
+      ExpectedDeathMessage(
+          "ApplyLfr: output dimension .* exceeds int32 capacity"));
 }
 
 }  // namespace sherpa_onnx

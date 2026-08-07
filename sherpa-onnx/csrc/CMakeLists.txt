@@ -895,7 +895,9 @@ if(SHERPA_ONNX_ENABLE_TESTS)
   if(SHERPA_ONNX_ENABLE_WEBGPU)
     set_tests_properties(webgpu-test PROPERTIES
       ENVIRONMENT
-        "SHERPA_ONNX_WEBGPU_LIBRARY_PATH=${onnxruntime_webgpu_PROVIDER_LIB}"
+        "SHERPA_ONNX_WEBGPU_LIBRARY_PATH=${onnxruntime_webgpu_OUTPUT_PROVIDER_LIB}"
+      LABELS webgpu
+      TIMEOUT 60
     )
   endif()
 endif()

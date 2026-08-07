@@ -117,6 +117,7 @@ foreach(filename IN LISTS onnxruntime_webgpu_FILENAMES)
   list(APPEND onnxruntime_webgpu_lib_files "${path}")
   if(filename MATCHES "onnxruntime_providers_webgpu")
     set(onnxruntime_webgpu_PROVIDER_LIB "${path}")
+    set(onnxruntime_webgpu_PROVIDER_FILENAME "${filename}")
   endif()
 endforeach()
 
@@ -129,16 +130,22 @@ if(WIN32)
   if(CMAKE_CONFIGURATION_TYPES)
     string(APPEND onnxruntime_webgpu_OUTPUT_DIR "/${CMAKE_BUILD_TYPE}")
   endif()
-  file(COPY ${onnxruntime_webgpu_lib_files}
-    DESTINATION "${onnxruntime_webgpu_OUTPUT_DIR}"
-  )
+else()
+  set(onnxruntime_webgpu_OUTPUT_DIR "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}")
+endif()
+
+file(COPY ${onnxruntime_webgpu_lib_files}
+  DESTINATION "${onnxruntime_webgpu_OUTPUT_DIR}"
+)
+set(onnxruntime_webgpu_OUTPUT_PROVIDER_LIB
+  "${onnxruntime_webgpu_OUTPUT_DIR}/${onnxruntime_webgpu_PROVIDER_FILENAME}"
+)
+
+if(WIN32)
   install(FILES ${onnxruntime_webgpu_lib_files} DESTINATION bin)
   # Keep the existing Windows package layout, which includes runtime DLLs in
   # both bin and lib.
   install(FILES ${onnxruntime_webgpu_lib_files} DESTINATION lib)
 else()
-  file(COPY ${onnxruntime_webgpu_lib_files}
-    DESTINATION "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}"
-  )
   install(FILES ${onnxruntime_webgpu_lib_files} DESTINATION lib)
 endif()

@@ -5,6 +5,7 @@
 #include "sherpa-onnx/csrc/webgpu-provider.h"
 
 #include <cstdlib>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -77,7 +78,7 @@ class WebGpuProviderRegistration {
       return;
     }
 
-    std::string last_error;
+    std::ostringstream errors;
     for (const auto &candidate : GetWebGpuLibraryCandidates()) {
       try {
         env_.RegisterExecutionProviderLibrary("webgpu_ep", candidate.first);
@@ -85,16 +86,22 @@ class WebGpuProviderRegistration {
         if (registered_) {
           return;
         }
+        errors << candidate.second
+               << ": registered successfully but reported no WebGPU device";
+        break;
       } catch (const Ort::Exception &e) {
-        last_error = candidate.second + ": " + e.what();
+        if (errors.tellp() > 0) {
+          errors << "; ";
+        }
+        errors << candidate.second << ": " << e.what();
       }
     }
 
     SHERPA_ONNX_LOGE(
-        "Failed to register WebGPU execution provider library. Last error: "
+        "Failed to register WebGPU execution provider library. Attempts: "
         "%s. Set SHERPA_ONNX_WEBGPU_LIBRARY_PATH to the full path of the "
         "WebGPU provider library if needed.",
-        last_error.c_str());
+        errors.str().c_str());
   }
 
   bool IsRegistered() const { return registered_; }

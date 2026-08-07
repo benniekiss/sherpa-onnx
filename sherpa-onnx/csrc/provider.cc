@@ -31,6 +31,8 @@ Provider StringToProvider(std::string s) {
     return Provider::kDirectML;
   } else if (s == "spacemit") {
     return Provider::kSpacemiT;
+  } else if (s == "webgpu") {
+    return Provider::kWebGPU;
   } else {
     SHERPA_ONNX_LOGE("Unsupported string: %s. Fallback to cpu", s.c_str());
     return Provider::kCPU;

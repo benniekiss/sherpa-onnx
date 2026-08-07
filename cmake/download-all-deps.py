@@ -95,13 +95,9 @@ def parse_url_and_hash(filepath):
     #          set(name_URL2 "https://...")  (optional)
     #          set(name_HASH "SHA256=...")
     # Use [\w-]+ to match names with hyphens (e.g., simple-sentencepiece)
-    name_re = r'([\w-]+?)'
-    url_pattern = re.compile(
-        rf'set\({name_re}_URL\s+"([^"]+)"\)', re.MULTILINE
-    )
-    url2_pattern = re.compile(
-        rf'set\({name_re}_URL2\s+"([^"]+)"\)', re.MULTILINE
-    )
+    name_re = r"([\w-]+?)"
+    url_pattern = re.compile(rf'set\({name_re}_URL\s+"([^"]+)"\)', re.MULTILINE)
+    url2_pattern = re.compile(rf'set\({name_re}_URL2\s+"([^"]+)"\)', re.MULTILINE)
     hash_pattern = re.compile(
         rf'set\({name_re}_HASH\s+"SHA256=([^"]+)"\)', re.MULTILINE
     )
@@ -134,9 +130,7 @@ def parse_windows_onnxruntime(filepath, crt, build_type):
 
     # Find the hash variable: ONNXRUNTIME_HASH_{crt}_{build_type}
     hash_var = f"ONNXRUNTIME_HASH_{crt}_{build_type}"
-    hash_pattern = re.compile(
-        rf'set\({hash_var}\s+"SHA256=([^"]+)"\)', re.MULTILINE
-    )
+    hash_pattern = re.compile(rf'set\({hash_var}\s+"SHA256=([^"]+)"\)', re.MULTILINE)
     m = hash_pattern.search(text)
     if not m:
         return None, None
@@ -154,9 +148,7 @@ def parse_windows_onnxruntime(filepath, crt, build_type):
     filename = filename.replace("${CMAKE_BUILD_TYPE}", build_type)
 
     # Find the URL - take first match, skip cmake variable references
-    url_pattern = re.compile(
-        r'set\(onnxruntime_URL\s+"([^"]+)"\)', re.MULTILINE
-    )
+    url_pattern = re.compile(r'set\(onnxruntime_URL\s+"([^"]+)"\)', re.MULTILINE)
     for m in url_pattern.finditer(text):
         url = m.group(1)
         if "${" not in url or "${onnxruntime_filename}" in url:
@@ -221,7 +213,7 @@ def ask_yes_no(question, default="y"):
     suffix = " [Y/n]: " if default == "y" else " [y/N]: "
     while True:
         try:
-            answer = (input(question + suffix).strip().lower() or default)
+            answer = input(question + suffix).strip().lower() or default
         except EOFError:
             answer = default
         if answer in ("y", "yes"):
@@ -277,12 +269,20 @@ def select_onnxruntime_deps(cmake_dir):
         options = ["shared", "static"]
         if arch == "x86_64":
             options.append("GPU (CUDA 12, cuDNN 9)")
+            options.append("WebGPU")
         elif arch == "aarch64":
             options.append("GPU (multiple CUDA versions)")
 
         lib_type = select_menu("Select library type:", options)
 
-        if "GPU" in lib_type:
+        if lib_type == "WebGPU":
+            if arch != "x86_64":
+                raise ValueError(f"WebGPU is unsupported for Linux {arch}")
+
+            deps = parse_url_and_hash(cmake_dir / "onnxruntime-linux-x86_64.cmake")
+            deps.extend(parse_url_and_hash(cmake_dir / "onnxruntime-webgpu.cmake"))
+            return deps
+        elif "GPU" in lib_type:
             path = cmake_dir / f"onnxruntime-linux-{arch}-gpu.cmake"
             gpu_deps = parse_url_and_hash(path)
             if not gpu_deps and arch == "aarch64":
@@ -300,10 +300,16 @@ def select_onnxruntime_deps(cmake_dir):
             "Select architecture:",
             ["arm64", "x86_64", "universal"],
         )
-        lib_type = select_menu(
-            "Select library type:",
-            ["shared", "static"],
-        )
+        lib_options = ["shared", "static"]
+        if arch == "arm64":
+            lib_options.append("WebGPU")
+        lib_type = select_menu("Select library type:", lib_options)
+
+        if lib_type == "WebGPU":
+            deps = parse_url_and_hash(cmake_dir / "onnxruntime-osx-arm64.cmake")
+            deps.extend(parse_url_and_hash(cmake_dir / "onnxruntime-webgpu.cmake"))
+            return deps
+
         suffix = "-static" if lib_type == "static" else ""
         path = cmake_dir / f"onnxruntime-osx-{arch}{suffix}.cmake"
         return parse_url_and_hash(path)
@@ -317,7 +323,15 @@ def select_onnxruntime_deps(cmake_dir):
         arch_key = arch_map[arch]
 
         if arch_key == "x64":
-            lib_options = ["shared", "static", "GPU", "DirectML"]
+            lib_options = [
+                "shared",
+                "static",
+                "GPU",
+                "DirectML",
+                "WebGPU",
+            ]
+        elif arch_key == "arm64":
+            lib_options = ["shared", "static", "WebGPU"]
         else:
             lib_options = ["shared", "static"]
 
@@ -351,7 +365,10 @@ def select_onnxruntime_deps(cmake_dir):
 
         url, sha256 = parse_windows_onnxruntime(path, crt_key, build_type)
         if url and sha256:
-            return [("onnxruntime", url, "", sha256)]
+            deps = [("onnxruntime", url, "", sha256)]
+            if lib_type == "WebGPU":
+                deps.extend(parse_url_and_hash(cmake_dir / "onnxruntime-webgpu.cmake"))
+            return deps
         return []
 
     return []
@@ -418,9 +435,7 @@ def build_canonical_filename_lookup(cmake_dir):
     when the URL basename is just "v1.0.3.tar.gz").
     """
     lookup = {}
-    dl_pattern = re.compile(
-        r'Downloads/([^\s"]+\.(?:tar\.(?:gz|bz2)|zip|tgz|nupkg))'
-    )
+    dl_pattern = re.compile(r'Downloads/([^\s"]+\.(?:tar\.(?:gz|bz2)|zip|tgz|nupkg))')
     for cmake_file in sorted(cmake_dir.glob("*.cmake")):
         text = cmake_file.read_text(errors="ignore")
         for m in dl_pattern.finditer(text):
@@ -457,7 +472,7 @@ def filename_from_url(url, dep_name="", cmake_dir=None):
             # version/hash portion from the URL basename
             if canonical.startswith(norm_name + "-"):
                 # Extract the suffix after "{name}-"
-                suffix = canonical[len(norm_name) + 1:]
+                suffix = canonical[len(norm_name) + 1 :]
                 # Check if basename contains the suffix or vice versa
                 # (handles "v1.0.3.tar.gz" ↔ "1.0.3.tar.gz")
                 base_no_v = basename.lstrip("v")
@@ -466,7 +481,7 @@ def filename_from_url(url, dep_name="", cmake_dir=None):
                     return canonical
 
     # If basename is generic (version-only or hash-only), prefix with dep name
-    if dep_name and re.match(r'^(v\d|[0-9a-f]{8,})', basename):
+    if dep_name and re.match(r"^(v\d|[0-9a-f]{8,})", basename):
         return f"{dep_name.replace('_', '-')}-{basename.lstrip('v')}"
 
     return basename
@@ -550,9 +565,7 @@ def main():
     print()
     default_dir = str(Path.home() / "Downloads")
     try:
-        dl_dir = input(
-            f"Download directory [{default_dir}]: "
-        ).strip() or default_dir
+        dl_dir = input(f"Download directory [{default_dir}]: ").strip() or default_dir
     except EOFError:
         dl_dir = default_dir
 
@@ -578,7 +591,7 @@ def main():
             failed.append(fname)
 
     # Summary
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"Download complete: {len(downloaded)} succeeded, {len(failed)} failed.")
     if downloaded:
         print(f"\nDownloaded ({len(downloaded)}):")

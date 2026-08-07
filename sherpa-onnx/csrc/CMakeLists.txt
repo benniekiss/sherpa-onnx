@@ -158,6 +158,7 @@ set(sources
   voice-activity-detector.cc
   wave-reader.cc
   wave-writer.cc
+  webgpu-provider.cc
 )
 
 # speaker embedding extractor
@@ -833,6 +834,7 @@ if(SHERPA_ONNX_ENABLE_TESTS)
     offline-whisper-timestamp-rules-test.cc
     packed-sequence-test.cc
     pad-sequence-test.cc
+    provider-test.cc
     regex-lang-test.cc
     session-test.cc
     slice-test.cc
@@ -862,6 +864,12 @@ if(SHERPA_ONNX_ENABLE_TESTS)
     speaker-embedding-manager-test.cc
   )
 
+  if(SHERPA_ONNX_ENABLE_WEBGPU)
+    list(APPEND sherpa_onnx_test_srcs
+      webgpu-test.cc
+    )
+  endif()
+
   function(sherpa_onnx_add_test source)
     get_filename_component(name ${source} NAME_WE)
     set(target_name ${name})
@@ -883,6 +891,15 @@ if(SHERPA_ONNX_ENABLE_TESTS)
   foreach(source IN LISTS sherpa_onnx_test_srcs)
     sherpa_onnx_add_test(${source})
   endforeach()
+
+  if(SHERPA_ONNX_ENABLE_WEBGPU)
+    set_tests_properties(webgpu-test PROPERTIES
+      ENVIRONMENT
+        "SHERPA_ONNX_WEBGPU_LIBRARY_PATH=${onnxruntime_webgpu_OUTPUT_PROVIDER_LIB}"
+      LABELS webgpu
+      TIMEOUT 60
+    )
+  endif()
 endif()
 
 set(srcs_to_check)
